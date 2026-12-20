@@ -1,36 +1,98 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Stirox HMS — Hospital Management System
 
-## Getting Started
+**Stirox HMS** by **Stirox Technologies Pvt Ltd** is a frontend-only prototype built for Indian hospitals, pre-loaded with realistic clinical and operational data for **Shree Sai Multispeciality Hospital, Pune**.
 
-First, run the development server:
+---
+
+## Tech Stack
+
+- **Framework**: Next.js (App Router) + TypeScript
+- **Styling**: Tailwind CSS with custom CSS variables (`app/globals.css`)
+- **Icons**: `lucide-react`
+- **Charts**: `recharts`
+- **Session State**: `zustand` (`lib/store/hmsStore.ts`)
+- **Data & Services**: Typed mock datasets in `/data` accessed exclusively through Promise-based functions in `/lib/services`
+
+---
+
+## Running Locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser. You will land on `/login`, where you can sign in or click any demo role:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Admin** — Full hospital overview, reports, and settings
+- **Doctor** — OPD queue, consultation, prescription builder, IPD beds, and lab orders
+- **Receptionist** — Patient registration, appointments, OPD queue, billing, and bed admissions
+- **Pharmacist** — Medicine inventory, low-stock & expiry alerts, prescription dispensing, and purchase entry
+- **Lab Technician** — Sample collection, test result entry, and printable diagnostic reports
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Production Build Check
 
-## Learn More
+```bash
+npm run build
+npm run lint
+```
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Folder Structure
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```text
+├── app/
+│   ├── login/                 # Split-layout login & demo role switcher
+│   └── (hms)/                 # Authenticated AppShell layout & all 13 clinical modules
+│       ├── dashboard/
+│       ├── patients/          # Directory, New Registration (/new), Profile (/[id])
+│       ├── appointments/
+│       ├── queue/             # Doctor-wise OPD queue + Waiting Room TV Display Mode
+│       ├── consultation/      # Vitals, Rx builder with autocomplete, Printable Rx
+│       ├── ipd/               # Visual 40-bed ward map (General, Semi-private, Private, ICU)
+│       ├── billing/           # GST-compliant invoicing & printable receipts
+│       ├── pharmacy/          # 120 medicines, dispense & purchase entry
+│       ├── laboratory/        # Sample tracking, result entry & printable lab reports
+│       ├── staff/             # 12 doctors directory & availability status
+│       ├── reports/           # Collection, department OPD, and doctor revenue summaries
+│       └── settings/          # Hospital profile, logo upload preview, and fee structure
+├── components/
+│   ├── layout/                # AppShell, collapsible sidebar, topbar, role/language toggles
+│   └── ui/                    # DataTable, StatCard, StatusBadge, PageHeader, EmptyState, ConfirmDialog, Stepper, Modal, ToastContainer
+├── data/                      # Typed Indian mock datasets (60 patients, 12 doctors, 9 depts, 80 appointments, 40 beds, 120 meds, 35 lab tests, 50 invoices)
+├── lib/
+│   ├── services/              # Promise-based service layer (swap for MongoDB API calls later)
+│   ├── store/                 # Zustand in-memory store for live session persistence
+│   ├── i18n/                  # English / हिंदी / मराठी navigation & dashboard labels
+│   └── utils/                 # ₹ Indian currency, dd MMM yyyy date, +91 phone, UHID formatters
+└── types/                     # Shared TypeScript interfaces
+```
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Replacing `/lib/services` with MongoDB API Routes
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+All UI components read and mutate data through `/lib/services/*` (`getPatients`, `createPatient`, `createAppointment`, `saveConsultation`, `admitPatientToBed`, `createInvoice`, `dispenseMedicines`, `updateLabTestStatus`, etc.), and every function already returns a `Promise`.
+
+To connect a MongoDB backend later without changing any UI screens:
+
+1. **Add Next.js Route Handlers** under `app/api/` (for example `app/api/patients/route.ts`, `app/api/appointments/route.ts`, etc.) connected to MongoDB via `mongoose` or the official `mongodb` driver.
+2. **Replace the body of each function in `/lib/services/*.ts`** with a `fetch()` call to the corresponding `/api/*` endpoint:
+   ```ts
+   // Before (in-memory mock + Zustand)
+   export async function getPatients(): Promise<Patient[]> {
+     await simulateLatency();
+     return useHmsStore.getState().patients;
+   }
+
+   // After (MongoDB-backed API route)
+   export async function getPatients(): Promise<Patient[]> {
+     const res = await fetch('/api/patients', { cache: 'no-store' });
+     if (!res.ok) throw new Error('Failed to load patients');
+     const data = await res.json();
+     useHmsStore.getState().setPatients(data);
+     return data;
+   }
+   ```
+3. Keep `useHmsStore.getState().set...()` updated after `POST`/`PATCH` responses (or migrate reads to React Query / SWR) so the UI stays reactive.
